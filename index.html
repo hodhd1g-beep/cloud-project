@@ -96,13 +96,6 @@
       <div id="mlKpis" class="kpis"></div>
       <h3 style="font-size:14px;margin:16px 0 6px;">K-Means Cluster Counts</h3>
       <div id="clusterCountsBox" class="kpis"></div>
-      <h3 style="font-size:14px;margin:16px 0 6px;">Pearson Correlation Matrix</h3>
-      <div class="table-wrap">
-        <table>
-          <thead id="corrHead"></thead>
-          <tbody id="corrBody"></tbody>
-        </table>
-      </div>
     </div>
 
     <div class="card">
@@ -287,15 +280,11 @@
       const prepBox = document.getElementById("prepKpis");
       const descBody = document.getElementById("descStatsTable");
       const clusterBox = document.getElementById("clusterCountsBox");
-      const corrHead = document.getElementById("corrHead");
-      const corrBody = document.getElementById("corrBody");
 
       if (!full) {
-        prepBox.innerHTML = `<div class="muted">Click "Refresh Results from S3" to display data preparation details, descriptive statistics, and the Pearson correlation matrix.</div>`;
+        prepBox.innerHTML = `<div class="muted">Click "Refresh Results from S3" to display data preparation details and descriptive statistics.</div>`;
         descBody.innerHTML = `<tr><td colspan="6" class="muted">Waiting to load JSON results from S3...</td></tr>`;
         clusterBox.innerHTML = "";
-        corrHead.innerHTML = "";
-        corrBody.innerHTML = "";
         return;
       }
 
@@ -325,21 +314,6 @@
       const cc = kmData.cluster_counts || {};
       clusterBox.innerHTML = Object.entries(cc).map(([cid, cnt]) => `
         <div class="kpi"><div class="val">${cnt.toLocaleString()}</div><div class="lbl">Cluster ${cid}</div></div>`).join("");
-
-      const pc = (full.ml_results && full.ml_results.pearson_correlation) || {};
-      if (pc.columns && pc.matrix) {
-        corrHead.innerHTML = `<tr><th>Column</th>${pc.columns.map(c => `<th>${c}</th>`).join("")}</tr>`;
-        corrBody.innerHTML = pc.matrix.map((row, i) => `
-          <tr><td><strong>${pc.columns[i]}</strong></td>${row.map(v => `<td>${v}</td>`).join("")}</tr>`).join("");
-      } else if (!pc.error && Object.keys(pc).length > 0) {
-        const cols = Object.keys(pc);
-        corrHead.innerHTML = `<tr><th>Column</th>${cols.map(c => `<th>${c}</th>`).join("")}</tr>`;
-        corrBody.innerHTML = cols.map(c1 => `
-          <tr><td><strong>${c1}</strong></td>${cols.map(c2 => `<td>${pc[c1][c2]}</td>`).join("")}</tr>`).join("");
-      } else {
-        corrHead.innerHTML = "";
-        corrBody.innerHTML = "";
-      }
     }
 
     function renderHistory() {
