@@ -105,15 +105,9 @@
           <thead>
             <tr>
               <th>Executors</th>
-              <th>Total (s)</th>
-              <th>Speedup (T1/Tn)</th>
+              <th>Execution Time (sec)</th>
+              <th>Speedup (T₁/Tₙ)</th>
               <th>Efficiency (%)</th>
-              <th>Load & Clean</th>
-              <th>Stats</th>
-              <th>Linear Reg</th>
-              <th>Random Forest</th>
-              <th>K-Means</th>
-              <th>Pearson</th>
             </tr>
           </thead>
           <tbody id="perfTable"></tbody>
@@ -142,7 +136,6 @@
   </div>
 
   <script>
-    // No hardcoded/default values — populated only when fetched from AWS S3
     const RUNS = {};
     const FULL_JSON = {};
     let uploadedS3Path = null;
@@ -206,12 +199,6 @@
 
       RUNS[ex] = {
         total: totalVal,
-        load: times.load_and_clean ?? null,
-        stats: times.descriptive_statistics ?? null,
-        lr: times.linear_regression ?? null,
-        rf: times.random_forest_classifier ?? null,
-        km: times.kmeans_clustering ?? null,
-        pc: times.pearson_correlation ?? null,
         lr_rmse: lr.rmse ?? "—",
         lr_r2: lr.r2 ?? "—",
         rf_acc: typeof rf.accuracy === "number" ? rf.accuracy : null,
@@ -235,7 +222,7 @@
       const loadedKeys = [1, 2, 4, 8].filter(n => RUNS[n]);
 
       if (loadedKeys.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" class="muted">No results loaded from S3 yet. Click "Refresh Results from S3" or run a job.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="muted">No results loaded from S3 yet. Click "Refresh Results from S3" or run a job.</td></tr>`;
       } else {
         [1, 2, 4, 8].forEach((n) => {
           const r = RUNS[n];
@@ -243,7 +230,7 @@
             tbody.innerHTML += `
               <tr>
                 <td><strong>${n}</strong></td>
-                <td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
+                <td>—</td><td>—</td><td>—</td>
               </tr>`;
             return;
           }
@@ -258,12 +245,6 @@
               <td>${fmtNum(r.total)}</td>
               <td>${speedup !== null ? speedup.toFixed(2) + "×" : "—"}</td>
               <td>${eff !== null ? eff.toFixed(1) + "%" : "—"}</td>
-              <td>${fmtNum(r.load)}</td>
-              <td>${fmtNum(r.stats)}</td>
-              <td>${fmtNum(r.lr)}</td>
-              <td>${fmtNum(r.rf)}</td>
-              <td>${fmtNum(r.km)}</td>
-              <td>${fmtNum(r.pc)}</td>
             </tr>`;
 
           if (hasBaseline) {
