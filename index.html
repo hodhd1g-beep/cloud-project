@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud Data Processing Service - SICT 4313</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", Tahoma, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #1e293b; padding: 20px; }
+    .container { max-width: 1150px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 24px; color: #0f172a; }
+    .subtitle { color: #64748b; margin-bottom: 20px; font-size: 14px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .card h2 { margin: 0 0 14px; font-size: 17px; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    select, input[type="file"], button { padding: 9px 14px; border-radius: 7px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #475569; }
+    button.secondary:hover { background: #334155; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 12px; }
+    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; text-align: center; }
+    .kpi .val { font-size: 20px; font-weight: 700; color: #2563eb; }
+    .kpi .lbl { font-size: 12px; color: #64748b; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; }
+    th { background: #f1f5f9; font-weight: 700; }
+    .table-wrap { overflow-x: auto; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+    .bar-label { width: 110px; font-weight: 600; font-size: 13px; }
+    .bar-track { flex: 1; background: #e2e8f0; height: 24px; border-radius: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #2563eb; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; }
+    .status-ok { color: #16a34a; font-weight: 700; }
+    .status-run { color: #d97706; font-weight: 700; }
+    .status-err { color: #ef4444; font-weight: 700; }
+    .muted { color: #64748b; font-size: 13px; margin-top: 8px; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Cloud Data Processing Platform (AWS S3 + AWS Glue / Spark)</h1>
+    <div class="subtitle">Cloud & Distributed Systems (SICT 4313) — Region: <code>eu-north-1</code> · Bucket: <code>cloud-dist-project-2026-yousef</code></div>
+
+    <div class="card">
+      <h2>1. Dataset Upload & Validation</h2>
+      <div class="row">
+        <input type="file" id="datasetFile" accept=".csv,.json,.parquet,.txt" />
+      </div>
+      <div id="fileInfo" class="muted">Supported formats: CSV, JSON, Parquet, TXT.</div>
+    </div>
+
+    <div class="card">
+      <h2>2. Job Execution & Monitoring (Spark / AWS Glue)</h2>
+      <div class="row">
+        <label for="executorSelect">Executors:</label>
+        <select id="executorSelect">
+          <option value="1">1 Executor (2 Workers)</option>
+          <option value="2">2 Executors (3 Workers)</option>
+          <option value="4">4 Executors (5 Workers)</option>
+          <option value="8">8 Executors (9 Workers)</option>
+        </select>
+        <button onclick="runGlueJob()">Run AWS Glue Job</button>
+        <button class="secondary" onclick="loadLatestResult()">Refresh Results from S3</button>
+        <button class="secondary" onclick="downloadActiveJSON()">Download JSON</button>
+      </div>
+      <div id="jobStatus" class="muted">Status: Ready to run.</div>
+    </div>
+
+    <div class="card">
+      <h2>3. Data Preparation Summary</h2>
+      <div id="prepKpis" class="kpis"></div>
+    </div>
+
+    <div class="card">
+      <h2>4. Descriptive Statistics (5 Measures)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Count</th>
+              <th>Min</th>
+              <th>Max</th>
+              <th>Mean</th>
+              <th>StdDev</th>
+            </tr>
+          </thead>
+          <tbody id="descStatsTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="mlTitle">5. Spark MLlib Results (4 Tasks)</h2>
+      <div id="mlKpis" class="kpis"></div>
+      <h3 style="font-size:14px;margin:16px 0 6px;">K-Means Cluster Counts</h3>
+      <div id="clusterCountsBox" class="kpis"></div>
+      <h3 style="font-size:14px;margin:16px 0 6px;">Pearson Correlation Matrix</h3>
+      <div class="table-wrap">
+        <table>
+          <thead id="corrHead"></thead>
+          <tbody id="corrBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>6. Performance Evaluation (Speedup & Efficiency)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Executors</th>
+              <th>Total (s)</th>
+              <th>Speedup (T1/Tn)</th>
+              <th>Efficiency (%)</th>
+              <th>Load & Clean</th>
+              <th>Stats</th>
+              <th>Linear Reg</th>
+              <th>Random Forest</th>
+              <th>K-Means</th>
+              <th>Pearson</th>
+            </tr>
+          </thead>
+          <tbody id="perfTable"></tbody>
+        </table>
+      </div>
+      <div id="barsContainer" style="margin-top:14px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>7. Job History</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Job Name</th>
+              <th>Executors</th>
+              <th>Status</th>
+              <th>Execution Time</th>
+              <th>Output File (S3)</th>
+            </tr>
+          </thead>
+          <tbody id="historyTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RUNS = {
+      1: { total: 141.708, load: 41.792, stats: 1.822, lr: 21.865, rf: 41.748, km: 26.278, pc: 8.198, lr_rmse: 0.5254, lr_r2: 0.7544, rf_acc: 0.9273, rf_f1: 0.9263, km_sil: 0.6025 },
+      2: { total: 102.364, load: 30.596, stats: 1.917, lr: 16.520, rf: 27.132, km: 20.220, pc: 5.974, lr_rmse: 0.5245, lr_r2: 0.7557, rf_acc: 0.9259, rf_f1: 0.9249, km_sil: 0.6025 },
+      4: { total: 97.438, load: 36.717, stats: 2.051, lr: 18.193, rf: 19.011, km: 16.572, pc: 4.890, lr_rmse: 0.5245, lr_r2: 0.7544, rf_acc: 0.9266, rf_f1: 0.9255, km_sil: 0.6025 },
+      8: { total: 92.842, load: 43.401, stats: 2.074, lr: 13.161, rf: 14.362, km: 14.778, pc: 5.061, lr_rmse: 0.5252, lr_r2: 0.7551, rf_acc: 0.9262, rf_f1: 0.9252, km_sil: 0.4000 }
+    };
+
+    const FULL_JSON = {};
+    let uploadedS3Path = null;
+    const historyRows = [
+      { name: "F15-spark", ex: 1, status: "SUCCEEDED", time: "141.71 s", file: "results/run_1_executors.json" },
+      { name: "F15-spark", ex: 2, status: "SUCCEEDED", time: "102.36 s", file: "results/run_2_executors.json" },
+      { name: "F15-spark", ex: 4, status: "SUCCEEDED", time: "97.44 s", file: "results/run_4_executors.json" },
+      { name: "F15-spark", ex: 8, status: "SUCCEEDED", time: "92.84 s", file: "results/run_8_executors.json" }
+    ];
+
+    document.getElementById("datasetFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      const info = document.getElementById("fileInfo");
+      if (!file) return;
+
+      const ext = file.name.split(".").pop().toLowerCase();
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+      if (!["csv", "json", "parquet", "txt"].includes(ext)) {
+        info.innerHTML = `<span class="status-err">✖ Unsupported format:</span> Please select a CSV, JSON, Parquet, or TXT file.`;
+        return;
+      }
+
+      info.innerHTML = `<span class="status-run">Uploading to Amazon S3...</span> (${file.name} · ${sizeMB} MB)`;
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        uploadedS3Path = data.s3Path;
+        info.innerHTML = `<span class="status-ok">✔ Uploaded to S3:</span> <code>${data.s3Path}</code> (${sizeMB} MB)`;
+      } catch (err) {
+        info.innerHTML = `<span class="status-err">✖ Upload error:</span> ${err.message}`;
+      }
+    });
+
+    async function loadLatestResult() {
+      const ex = Number(document.getElementById("executorSelect").value);
+      const box = document.getElementById("jobStatus");
+      try {
+        const res = await fetch(`/api/result/${ex}`);
+        if (!res.ok) throw new Error("Failed to read JSON result from S3");
+        const json = await res.json();
+        applyResultJson(ex, json);
+        box.innerHTML = `<span class="status-ok">✔ Loaded latest results for ${ex} Executor${ex > 1 ? "s" : ""} from S3.</span>`;
+      } catch (err) {
+        box.innerHTML = `<span class="status-err">✖ ${err.message}</span>`;
+      }
+    }
+
+    function applyResultJson(ex, json) {
+      FULL_JSON[ex] = json;
+      const times = json.execution_times_sec || {};
+      const totalVal = typeof times.total === "number"
+        ? times.total
+        : (typeof json.execution_time_sec === "number" ? json.execution_time_sec : 0);
+
+      const ml = json.ml_results || {};
+      const lr = ml.linear_regression || {};
+      const rf = ml.random_forest_classifier || ml.random_forest || {};
+      const km = ml.kmeans_clustering || ml.kmeans || {};
+
+      RUNS[ex] = {
+        total: totalVal,
+        load: times.load_and_clean ?? 0,
+        stats: times.descriptive_statistics ?? 0,
+        lr: times.linear_regression ?? 0,
+        rf: times.random_forest_classifier ?? 0,
+        km: times.kmeans_clustering ?? 0,
+        pc: times.pearson_correlation ?? 0,
+        lr_rmse: lr.rmse ?? "N/A",
+        lr_r2: lr.r2 ?? "N/A",
+        rf_acc: rf.accuracy ?? 0,
+        rf_f1: rf.f1 ?? rf.f1_score ?? 0,
+        km_sil: km.silhouette ?? "N/A"
+      };
+      renderDashboard();
+    }
+
+    function renderDashboard() {
+      const T1 = RUNS[1].total || 1;
+      const tbody = document.getElementById("perfTable");
+      const bars = document.getElementById("barsContainer");
+      tbody.innerHTML = "";
+      bars.innerHTML = "";
+
+      [1, 2, 4, 8].forEach((n) => {
+        const r = RUNS[n];
+        const speedup = r.total > 0 ? T1 / r.total : 0;
+        const eff = (speedup / n) * 100;
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${n}</strong></td>
+            <td>${r.total.toFixed(2)}</td>
+            <td>${speedup.toFixed(2)}×</td>
+            <td>${eff.toFixed(1)}%</td>
+            <td>${r.load.toFixed(2)}</td>
+            <td>${r.stats.toFixed(2)}</td>
+            <td>${r.lr.toFixed(2)}</td>
+            <td>${r.rf.toFixed(2)}</td>
+            <td>${r.km.toFixed(2)}</td>
+            <td>${r.pc.toFixed(2)}</td>
+          </tr>`;
+        const pct = Math.min(100, (r.total / T1) * 100);
+        bars.innerHTML += `
+          <div class="bar-row">
+            <div class="bar-label">${n} Executor${n > 1 ? "s" : ""}</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%">${r.total.toFixed(2)}s</div></div>
+          </div>`;
+      });
+
+      const ex = Number(document.getElementById("executorSelect").value);
+      renderDetails(ex);
+      renderHistory();
+    }
+
+    function renderDetails(ex) {
+      const r = RUNS[ex];
+      const full = FULL_JSON[ex];
+
+      document.getElementById("mlTitle").textContent = `5. Spark MLlib Results (${ex} Executor${ex > 1 ? "s" : ""})`;
+      document.getElementById("mlKpis").innerHTML = `
+        <div class="kpi"><div class="val">${r.lr_rmse} / ${r.lr_r2}</div><div class="lbl">Linear Reg (RMSE / R²)</div></div>
+        <div class="kpi"><div class="val">${(r.rf_acc * 100).toFixed(2)}%</div><div class="lbl">Random Forest Accuracy</div></div>
+        <div class="kpi"><div class="val">${(r.rf_f1 * 100).toFixed(2)}%</div><div class="lbl">Random Forest F1</div></div>
+        <div class="kpi"><div class="val">${r.km_sil}</div><div class="lbl">K-Means Silhouette</div></div>
+      `;
+
+      const prepBox = document.getElementById("prepKpis");
+      const descBody = document.getElementById("descStatsTable");
+      const clusterBox = document.getElementById("clusterCountsBox");
+      const corrHead = document.getElementById("corrHead");
+      const corrBody = document.getElementById("corrBody");
+
+      if (!full) {
+        prepBox.innerHTML = `<div class="muted">Click "Refresh Results from S3" to display data preparation details, descriptive statistics, and the Pearson correlation matrix.</div>`;
+        descBody.innerHTML = `<tr><td colspan="6" class="muted">Waiting to load JSON results from S3...</td></tr>`;
+        clusterBox.innerHTML = "";
+        corrHead.innerHTML = "";
+        corrBody.innerHTML = "";
+        return;
+      }
+
+      const m = full.dataset_metrics || full.data_preparation || {};
+      prepBox.innerHTML = `
+        <div class="kpi"><div class="val">${(m.raw_rows ?? 0).toLocaleString()}</div><div class="lbl">Raw Rows</div></div>
+        <div class="kpi"><div class="val">${m.column_count ?? m.columns ?? 0}</div><div class="lbl">Columns</div></div>
+        <div class="kpi"><div class="val">${(m.missing_values_total ?? m.missing_values_found ?? 0).toLocaleString()}</div><div class="lbl">Missing Values</div></div>
+        <div class="kpi"><div class="val">${(m.duplicates_removed ?? 0).toLocaleString()}</div><div class="lbl">Duplicates Removed</div></div>
+        <div class="kpi"><div class="val">${(m.clean_rows ?? 0).toLocaleString()}</div><div class="lbl">Clean Rows</div></div>
+      `;
+
+      const statsEntries = Object.entries(full.descriptive_statistics || {});
+      descBody.innerHTML = statsEntries.length
+        ? statsEntries.map(([col, s]) => `
+          <tr>
+            <td><strong>${col}</strong></td>
+            <td>${(s.count ?? 0).toLocaleString()}</td>
+            <td>${s.min ?? "N/A"}</td>
+            <td>${s.max ?? "N/A"}</td>
+            <td>${s.mean ?? "N/A"}</td>
+            <td>${s.stddev ?? "N/A"}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="muted">No numeric descriptive statistics available.</td></tr>`;
+
+      const kmData = (full.ml_results && (full.ml_results.kmeans_clustering || full.ml_results.kmeans)) || {};
+      const cc = kmData.cluster_counts || {};
+      clusterBox.innerHTML = Object.entries(cc).map(([cid, cnt]) => `
+        <div class="kpi"><div class="val">${cnt.toLocaleString()}</div><div class="lbl">Cluster ${cid}</div></div>`).join("");
+
+      const pc = (full.ml_results && full.ml_results.pearson_correlation) || {};
+      if (pc.columns && pc.matrix) {
+        corrHead.innerHTML = `<tr><th>Column</th>${pc.columns.map(c => `<th>${c}</th>`).join("")}</tr>`;
+        corrBody.innerHTML = pc.matrix.map((row, i) => `
+          <tr><td><strong>${pc.columns[i]}</strong></td>${row.map(v => `<td>${v}</td>`).join("")}</tr>`).join("");
+      } else if (!pc.error && Object.keys(pc).length > 0) {
+        const cols = Object.keys(pc);
+        corrHead.innerHTML = `<tr><th>Column</th>${cols.map(c => `<th>${c}</th>`).join("")}</tr>`;
+        corrBody.innerHTML = cols.map(c1 => `
+          <tr><td><strong>${c1}</strong></td>${cols.map(c2 => `<td>${pc[c1][c2]}</td>`).join("")}</tr>`).join("");
+      } else {
+        corrHead.innerHTML = "";
+        corrBody.innerHTML = "";
+      }
+    }
+
+    function renderHistory() {
+      document.getElementById("historyTable").innerHTML = historyRows.map(row => `
+        <tr>
+          <td>${row.name}</td>
+          <td>${row.ex}</td>
+          <td class="status-ok">${row.status}</td>
+          <td>${row.time}</td>
+          <td><code>${row.file}</code></td>
+        </tr>`).join("");
+    }
+
+    async function runGlueJob() {
+      const ex = Number(document.getElementById("executorSelect").value);
+      const box = document.getElementById("jobStatus");
+      if (!uploadedS3Path) {
+        box.innerHTML = `<span class="status-err">✖ Please upload a dataset file before running the job.</span>`;
+        return;
+      }
+
+      box.innerHTML = `Status: <span class="status-run">Submitting job to AWS Glue...</span>`;
+      try {
+        const res = await fetch("/api/run-job", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ executors: ex, s3Path: uploadedS3Path })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to start job");
+
+        const jobRunId = data.jobRunId;
+        box.innerHTML = `Status: <span class="status-run">STARTING / RUNNING</span> · Run ID: <code>${jobRunId}</code>`;
+
+        const timer = setInterval(async () => {
+          try {
+            const stRes = await fetch(`/api/job-status/${jobRunId}`);
+            const st = await stRes.json();
+            if (st.status === "SUCCEEDED") {
+              clearInterval(timer);
+              box.innerHTML = `Status: <span class="status-ok">SUCCEEDED</span> · Execution Time: <strong>${st.executionTimeSec} seconds</strong>`;
+              historyRows.unshift({ name: "F15-spark", ex, status: "SUCCEEDED", time: `${st.executionTimeSec} s`, file: `results/run_${ex}_executors.json` });
+              await loadLatestResult();
+            } else if (["FAILED", "STOPPED", "TIMEOUT"].includes(st.status)) {
+              clearInterval(timer);
+              box.innerHTML = `<span class="status-err">✖ ${st.status}:</span> ${st.errorMessage || "Job execution error"}`;
+            } else {
+              box.innerHTML = `Status: <span class="status-run">${st.status}...</span> · Run ID: <code>${jobRunId}</code>`;
+            }
+          } catch (pollErr) {
+            clearInterval(timer);
+            box.innerHTML = `<span class="status-err">Status polling error:</span> ${pollErr.message}`;
+          }
+        }, 5000);
+      } catch (err) {
+        box.innerHTML = `<span class="status-err">✖ Failed to connect to server:</span> ${err.message}`;
+      }
+    }
+
+    function downloadActiveJSON() {
+      const ex = Number(document.getElementById("executorSelect").value);
+      const data = FULL_JSON[ex] || { executors_used: ex, ...RUNS[ex] };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `run_${ex}_executors.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("executorSelect").addEventListener("change", (e) => renderDetails(Number(e.target.value)));
+    renderDashboard();
+  </script>
+</body>
+</html>
