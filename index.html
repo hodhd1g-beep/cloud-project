@@ -179,19 +179,44 @@
     });
 
     async function loadLatestResult() {
-      const ex = Number(document.getElementById("executorSelect").value);
       const box = document.getElementById("jobStatus");
-      try {
-        const res = await fetch(`/api/result/${ex}`);
-        if (!res.ok) throw new Error(`No result found on S3 for ${ex} Executor${ex > 1 ? "s" : ""}`);
-        const json = await res.json();
-        applyResultJson(ex, json);
-        box.innerHTML = `<span class="status-ok">✔ Loaded latest results for ${ex} Executor${ex > 1 ? "s" : ""} from S3.</span>`;
-      } catch (err) {
-        delete RUNS[ex];
-        delete FULL_JSON[ex];
-        renderDashboard();
-        box.innerHTML = `<span class="status-err">✖ ${err.message}</span>`;
+      box.innerHTML = `<span class="status-run">Fetching latest 4 results (1, 2, 4, 8 Executors) from AWS S3...</span>`;
+
+      const counts = [1, 2, 4, 8];
+      const loaded = [];
+      historyRows.length = 0;
+
+      for (const ex of counts) {
+        try {
+          const res = await fetch(`/api/result/${ex}`);
+          if (!res.ok) continue;
+          const json = await res.json();
+          applyResultJson(ex, json);
+          loaded.push(ex);
+
+          const times = json.execution_times_sec || {};
+          const totalVal = typeof times.total === "number"
+            ? times.total
+            : (typeof json.execution_time_sec === "number" ? json.execution_time_sec : null);
+
+          historyRows.unshift({
+            name: "F15-spark",
+            ex,
+            status: "SUCCEEDED",
+            time: totalVal !== null ? `${totalVal.toFixed(2)} s` : "—",
+            file: `results/run_${ex}_executors.json`
+          });
+        } catch (err) {
+          console.log(`Could not load result for ${ex} executors:`, err.message);
+        }
+      }
+
+      renderDashboard();
+
+      if (loaded.length > 0) {
+        box.innerHTML = `<span class="status-ok">✔ Loaded ${loaded.length} real results from AWS S3 (Executors: ${loaded.join(", ")}).</span>`;
+      } else {
+        box.innerHTML = `<span class="status-err">✖ No saved results found on AWS S3.</span>`;
       }
     }
 
@@ -215,7 +240,6 @@
         rf_f1: typeof (rf.f1 ?? rf.f1_score) === "number" ? (rf.f1 ?? rf.f1_score) : null,
         km_sil: km.silhouette ?? "—"
       };
-      renderDashboard();
     }
 
     function fmtNum(v) {
@@ -432,7 +456,6 @@
             if (st.status === "SUCCEEDED") {
               clearInterval(timer);
               box.innerHTML = `Status: <span class="status-ok">SUCCEEDED</span> · Execution Time: <strong>${st.executionTimeSec} seconds</strong>`;
-              historyRows.unshift({ name: "F15-spark", ex, status: "SUCCEEDED", time: `${st.executionTimeSec} s`, file: `results/run_${ex}_executors.json` });
               await loadLatestResult();
             } else if (["FAILED", "STOPPED", "TIMEOUT"].includes(st.status)) {
               clearInterval(timer);
