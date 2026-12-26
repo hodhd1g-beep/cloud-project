@@ -26,6 +26,7 @@
     th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; }
     th { background: #f1f5f9; font-weight: 700; }
     .table-wrap { overflow-x: auto; }
+    .corr-strong { background: #dbeafe; font-weight: 700; color: #1e3a8a; }
     .bar-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
     .bar-label { width: 110px; font-weight: 600; font-size: 13px; }
     .bar-track { flex: 1; background: #e2e8f0; height: 24px; border-radius: 6px; overflow: hidden; }
@@ -94,8 +95,17 @@
     <div class="card">
       <h2 id="mlTitle">5. Spark MLlib Results (4 Tasks)</h2>
       <div id="mlKpis" class="kpis"></div>
+
       <h3 style="font-size:14px;margin:16px 0 6px;">K-Means Cluster Counts</h3>
       <div id="clusterCountsBox" class="kpis"></div>
+
+      <h3 style="font-size:14px;margin:20px 0 6px;">Pearson Correlation Matrix</h3>
+      <div class="table-wrap">
+        <table id="correlationTable">
+          <thead id="correlationHead"></thead>
+          <tbody id="correlationBody"></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card">
@@ -212,6 +222,64 @@
       return typeof v === "number" ? v.toFixed(2) : "—";
     }
 
+    function renderCorrelationMatrix(full) {
+      const thead = document.getElementById("correlationHead");
+      const tbody = document.getElementById("correlationBody");
+      thead.innerHTML = "";
+      tbody.innerHTML = "";
+
+      if (!full) {
+        tbody.innerHTML = `<tr><td class="muted">No correlation matrix loaded from S3.</td></tr>`;
+        return;
+      }
+
+      const ml = full.ml_results || {};
+      const corr =
+        ml.pearson_correlation ||
+        ml.correlation_matrix ||
+        ml.correlation ||
+        full.pearson_correlation ||
+        full.correlation_matrix ||
+        null;
+
+      if (!corr) {
+        tbody.innerHTML = `<tr><td class="muted">No Pearson correlation matrix found in S3 JSON result.</td></tr>`;
+        return;
+      }
+
+      // Format A: { columns: [...], matrix: [[...], ...] }
+      if (Array.isArray(corr.columns) && Array.isArray(corr.matrix)) {
+        const cols = corr.columns;
+        thead.innerHTML = `<tr><th>Column</th>${cols.map(c => `<th>${c}</th>`).join("")}</tr>`;
+        tbody.innerHTML = corr.matrix.map((row, i) => {
+          const cells = row.map((v, j) => {
+            const num = Number(v);
+            const cls = (!isNaN(num) && Math.abs(num) >= 0.6 && i !== j) ? ` class="corr-strong"` : "";
+            return `<td${cls}>${isNaN(num) ? "—" : num.toFixed(4)}</td>`;
+          }).join("");
+          return `<tr><th style="text-align:left;">${cols[i] ?? i}</th>${cells}</tr>`;
+        }).join("");
+        return;
+      }
+
+      // Format B: { colA: { colA: 1.0, colB: 0.5 }, ... }
+      const cols = Object.keys(corr);
+      if (cols.length === 0) {
+        tbody.innerHTML = `<tr><td class="muted">Correlation matrix is empty.</td></tr>`;
+        return;
+      }
+
+      thead.innerHTML = `<tr><th>Column</th>${cols.map(c => `<th>${c}</th>`).join("")}</tr>`;
+      tbody.innerHTML = cols.map(rowCol => {
+        const cells = cols.map(col => {
+          const val = Number(corr[rowCol]?.[col]);
+          const cls = (!isNaN(val) && Math.abs(val) >= 0.6 && rowCol !== col) ? ` class="corr-strong"` : "";
+          return `<td${cls}>${isNaN(val) ? "—" : val.toFixed(4)}</td>`;
+        }).join("");
+        return `<tr><th style="text-align:left;">${rowCol}</th>${cells}</tr>`;
+      }).join("");
+    }
+
     function renderDashboard() {
       const tbody = document.getElementById("perfTable");
       const bars = document.getElementById("barsContainer");
@@ -279,6 +347,7 @@
         prepBox.innerHTML = `<div class="muted">Click "Refresh Results from S3" or run a job to display data preparation details.</div>`;
         descBody.innerHTML = `<tr><td colspan="6" class="muted">No descriptive statistics loaded from S3.</td></tr>`;
         clusterBox.innerHTML = "";
+        renderCorrelationMatrix(null);
         return;
       }
 
@@ -315,6 +384,8 @@
       const cc = kmData.cluster_counts || {};
       clusterBox.innerHTML = Object.entries(cc).map(([cid, cnt]) => `
         <div class="kpi"><div class="val">${cnt.toLocaleString()}</div><div class="lbl">Cluster ${cid}</div></div>`).join("");
+
+      renderCorrelationMatrix(full);
     }
 
     function renderHistory() {
